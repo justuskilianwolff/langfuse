@@ -8,16 +8,18 @@ import {
   Children,
   createElement,
 } from "react";
-import ReactMarkdown, { type Options } from "react-markdown";
+import ReactMarkdown, {
+  type Options,
+  type ExtraProps as ReactMarkdownExtraProps,
+} from "react-markdown";
 import Link from "next/link";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "@/src/components/ui/Codeblock";
 import { useTheme } from "next-themes";
-import { ImageOff, Info } from "lucide-react";
+import { FoldVertical, ImageOff, Info, UnfoldVertical } from "lucide-react";
 import { usePostHogClientCapture } from "@/src/features/posthog-analytics/usePostHogClientCapture";
 import { useMarkdownContext } from "@/src/features/theming/useMarkdownContext";
 import { MentionBadge } from "@/src/features/comments/components/MentionBadge";
-import { type ExtraProps as ReactMarkdownExtraProps } from "react-markdown";
 import {
   OpenAIUrlImageUrl,
   MediaReferenceStringSchema,
@@ -487,7 +489,30 @@ export function MarkdownView({
             titleIcon={titleIcon}
             handleOnValueChange={handleOnValueChange}
             handleOnCopy={handleOnCopy}
-            controlButtons={controlButtons}
+            controlButtons={
+              <>
+                {controlButtons}
+                {shouldBeCollapsible && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={toggleCollapsed}
+                    title={
+                      isCollapsed
+                        ? "Expand system prompt"
+                        : "Collapse system prompt"
+                    }
+                    className="hover:bg-border -mr-2"
+                  >
+                    {isCollapsed ? (
+                      <UnfoldVertical className="h-3 w-3" />
+                    ) : (
+                      <FoldVertical className="h-3 w-3" />
+                    )}
+                  </Button>
+                )}
+              </>
+            }
           />
           <div className="border-t" />
         </>
@@ -541,50 +566,72 @@ export function MarkdownView({
           )
         ) : (
           // content parts (multi-modal)
-          (markdown ?? []).map((content, index) => {
-            if (isOpenAITextContentPart(content)) {
-              return (
-                <MarkdownRenderer
-                  key={index}
-                  markdown={content.text}
-                  theme={theme}
-                  customCodeHeaderClassName={customCodeHeaderClassName}
-                />
-              );
-            }
-
-            if (isOpenAIImageContentPart(content)) {
-              const imageUrl = content.image_url.url;
-              const safeImageUrl =
-                typeof imageUrl === "string" &&
-                OpenAIUrlImageUrl.safeParse(imageUrl).success
-                  ? getSafeImageUrl(imageUrl)
-                  : null;
-
-              return safeImageUrl ? (
-                <div key={index}>
-                  <ResizableImage src={safeImageUrl} />
-                </div>
-              ) : MediaReferenceStringSchema.safeParse(imageUrl).success ? (
-                <LangfuseMediaView mediaReferenceString={imageUrl} />
-              ) : (
-                <div className="grid grid-cols-[auto_1fr] items-center gap-2">
-                  <span title="<Base64 data URI>" className="h-4 w-4">
-                    <ImageOff className="h-4 w-4" />
-                  </span>
-                  <span className="truncate text-sm">
-                    {imageUrl.toString()}
-                  </span>
-                </div>
-              );
-            }
-
-            return content.type === "input_audio" ? (
-              <LangfuseMediaView
-                mediaReferenceString={content.input_audio.data}
+          <>
+            {shouldBeCollapsible && isCollapsed ? (
+              <MarkdownRenderer
+                markdown={truncatedContent}
+                theme={theme}
+                customCodeHeaderClassName={customCodeHeaderClassName}
               />
-            ) : null;
-          })
+            ) : (
+              (markdown ?? []).map((content, index) => {
+                if (isOpenAITextContentPart(content)) {
+                  return (
+                    <MarkdownRenderer
+                      key={index}
+                      markdown={content.text}
+                      theme={theme}
+                      customCodeHeaderClassName={customCodeHeaderClassName}
+                    />
+                  );
+                }
+
+                if (isOpenAIImageContentPart(content)) {
+                  const imageUrl = content.image_url.url;
+                  const safeImageUrl =
+                    typeof imageUrl === "string" &&
+                    OpenAIUrlImageUrl.safeParse(imageUrl).success
+                      ? getSafeImageUrl(imageUrl)
+                      : null;
+
+                  return safeImageUrl ? (
+                    <div key={index}>
+                      <ResizableImage src={safeImageUrl} />
+                    </div>
+                  ) : MediaReferenceStringSchema.safeParse(imageUrl).success ? (
+                    <LangfuseMediaView mediaReferenceString={imageUrl} />
+                  ) : (
+                    <div className="grid grid-cols-[auto_1fr] items-center gap-2">
+                      <span title="<Base64 data URI>" className="h-4 w-4">
+                        <ImageOff className="h-4 w-4" />
+                      </span>
+                      <span className="truncate text-sm">
+                        {imageUrl.toString()}
+                      </span>
+                    </div>
+                  );
+                }
+
+                return content.type === "input_audio" ? (
+                  <LangfuseMediaView
+                    mediaReferenceString={content.input_audio.data}
+                  />
+                ) : null;
+              })
+            )}
+            {shouldBeCollapsible && (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={toggleCollapsed}
+                className="w-fit text-xs underline"
+              >
+                {isCollapsed
+                  ? "Expand system prompt"
+                  : "Collapse system prompt"}
+              </Button>
+            )}
+          </>
         )}
         {audio ? (
           <>
